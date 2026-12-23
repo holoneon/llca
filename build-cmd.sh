@@ -1,31 +1,20 @@
 #!/usr/bin/env bash
-# This is the build script executed by 'autobuild build'
 
-set -e
+set -euo pipefail
 set -x
 
-# Get the certdata.txt file directly from Mozilla (it appears that the location in mk-ca-bundle.pl is not current)
-# see https://www.mozilla.org/en-US/about/governance/policies/security-group/certs/
-curl -s -L "https://hg.mozilla.org/mozilla-central/raw-file/tip/security/nss/lib/ckfw/builtins/certdata.txt" -o certdata.txt
-ls -l certdata.txt
-# Use the date/time on which we did this download as the bundle version number
-llca_version="${mozilla_bundle_time:=$(date "+%Y%m%d%H%M")}.${revision:-0}"
-echo "Converting certificates for version $llca_version"
-echo "$llca_version" > VERSION.txt
+# Verify the pinned Mozilla CA bundle.
+echo "e356a5219f234da64b8589947e3a6f1ed9fc0906358c8d354d804bf3c0ff2f12  ../cacert-2026-12-03.pem" \
+    | sha256sum -c -
 
-# Run the script provided by curl to convert the Mozilla certificate authorities; do not use it to download
-perl ../mk-ca-bundle.pl -m -v -t -n -f
+cp ../cacert-2026-12-03.pem ca-bundle.crt
 
-# Verify and add the LindenLab self-signed CA (used for simhost certificates and other *.<grid>.lindenlab.com certs)
-openssl verify -verbose -CAfile ../LindenLab.crt ../LindenLab.crt
-cat ../LindenLab.crt >> ca-bundle.crt
+echo "202612030412.0" > VERSION.txt
 
-# Record when this was built in an easy way to compare; see check-ca-bundle-age.sh
-test -d meta/llca || mkdir -p meta/llca
-date '+%s' > meta/llca/built
-# and add the script to check that in builds that consume this one
-test -d bin || mkdir bin
+mkdir -p meta/llca bin
+
+# Record the certificate data's actual age, not the packaging date.
+date -u -d "2026-12-03 04:12:02 UTC" '+%s' > meta/llca/built
+
 cp ../check-ca-bundle-age.sh bin/
-
-# Record the license for this package
 cp -r ../LICENSES .
